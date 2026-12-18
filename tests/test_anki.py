@@ -94,6 +94,16 @@ def test_sync_skips_existing_and_adds_new_card():
     assert client.added[0][2]["Target Japanese Word"] == "犬"
 
 
+def test_sync_adds_duplicate_input_card_only_once():
+    client = FakeAnki()
+
+    result = sync_cards(client, [Card("犬"), Card("犬")], DEFAULT_DECK, DEFAULT_NOTE_TYPE)
+
+    assert result.created == ("犬",)
+    assert result.skipped == ("犬",)
+    assert len(client.added) == 1
+
+
 def test_sync_dry_run_does_not_add_cards():
     client = FakeAnki()
     result = sync_cards(client, [Card("犬")], DEFAULT_DECK, DEFAULT_NOTE_TYPE, dry_run=True)
@@ -266,6 +276,23 @@ def test_client_creates_model_with_anki_connect_field_names():
     assert requests[0]["action"] == "createModel"
     assert requests[0]["params"]["inOrderFields"] == list(FIELD_NAMES)
     assert "inOrder" not in requests[0]["params"]
+
+
+def test_client_disallows_duplicate_notes_within_deck():
+    requests = []
+
+    def opener(request, *, timeout):
+        requests.append(json.loads(request.data.decode("utf-8")))
+        return Response({"result": 42, "error": None})
+
+    client = AnkiConnectClient(opener=opener)
+    client.add_note(DEFAULT_DECK, DEFAULT_NOTE_TYPE, {"Target Japanese Word": "犬"})
+
+    assert requests[0]["action"] == "addNote"
+    assert requests[0]["params"]["note"]["options"] == {
+        "allowDuplicate": False,
+        "duplicateScope": "deck",
+    }
 
 
 def test_client_uses_configured_timeout():
